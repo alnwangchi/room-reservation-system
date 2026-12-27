@@ -1,3 +1,4 @@
+import { ROOMS } from '@constants';
 import BookingManage from '@components/BookingManage';
 import CancelBookingRecord from '@components/CancelBookingRecord';
 import PageBar from '@components/PageBar';
@@ -15,7 +16,7 @@ function Admin() {
     error: errorUsers,
     refetch: handleRefreshUsers,
   } = useGetUsers();
-  const [selectedRoomId, setSelectedRoomId] = useState('general-piano-room');
+  const [selectedRoomId, setSelectedRoomId] = useState(ROOMS[0].id);
 
   const tabs = [
     {

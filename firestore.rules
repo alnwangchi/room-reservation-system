@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    // 舊資料沿用信箱前綴當文件 ID，仍須同時比對 UID 與完整信箱。
+    function myId() {
+      return request.auth.token.email.split('@')[0];
+    }
+
+    function matchesAccount(profile) {
+      return profile.uid == request.auth.uid
+        && profile.email == request.auth.token.email
+        && profile.get('isActive', true) == true;
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(myId())).data;
+    }
+
+    function active() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(myId()))
+        && matchesAccount(profile());
+    }
+
+    function admin() {
+      return active() && profile().role == 'admin';
+    }
+
+    function validName(data) {
+      return data.displayName is string && data.displayName.size() > 0
+        && data.displayName.size() <= 128;
+    }
+
+    match /users/{id} {
+      allow get: if (signedIn() && id == myId()
+        && (resource == null || matchesAccount(resource.data))) || admin();
+      allow list: if admin();
+
+      allow create: if signedIn() && id == myId()
+        && validNewUser(request.resource.data);
+
+      function validNewUser(data) {
+        return data.keys().hasOnly(['uid', 'id', 'email', 'displayName', 'photoURL',
+            'role', 'isActive', 'provider', 'balance', 'totalBookings', 'createdAt', 'lastLoginAt'])
+          && matchesAccount(data) && data.id == id && data.provider == 'google'
+          && data.role == 'user' && data.isActive == true && data.balance == 0
+          && data.totalBookings == {
+            'general-piano-room': 0, 'standard-recording-studio': 0,
+            'multifunctional-meeting-space': 0
+          }
+          && validName(data) && (data.photoURL == null || data.photoURL is string)
+          && data.createdAt == request.time && data.lastLoginAt == request.time;
+      }
+
+      function editProfile(data) {
+        return data.diff(resource.data).affectedKeys()
+            .hasOnly(['displayName', 'photoURL', 'lastLoginAt', 'updatedAt'])
+          && validName(data) && (data.get('photoURL', null) == null || data.photoURL is string)
+          && (data.lastLoginAt == request.time || data.lastLoginAt == resource.data.get('lastLoginAt', null))
+          && data.updatedAt == request.time;
+      }
+
+      allow update: if signedIn() && id == myId() && matchesAccount(resource.data)
+          && editProfile(request.resource.data);
+
+      match /bookings/{month} {
+        allow get: if (active() && id == myId()) || admin();
+      }
+    }
+
+    match /rooms/{room}/{date}/openSetting {
+      allow get: if active();
+      allow create, update: if admin()
+        && room.matches('(general-piano-room|standard-recording-studio|multifunctional-meeting-space)(-dev)?')
+        && date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.keys().hasOnly(['morning', 'afternoon', 'evening', 'updatedAt'])
+        && request.resource.data.morning is bool
+        && request.resource.data.afternoon is bool
+        && request.resource.data.evening is bool
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // 完整時段含姓名及備註，會員僅透過後端取得已佔用的時間。
+    match /rooms/{room}/{date}/timeSlot {
+      allow get: if admin();
+    }
+
+    match /cancelBookingRecords/{record} {
+      allow read: if admin();
+    }
+
+    // 交易、郵件佇列及未列出的路徑不開放用戶端寫入。
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

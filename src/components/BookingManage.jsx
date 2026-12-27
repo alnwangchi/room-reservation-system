@@ -1,12 +1,11 @@
 import MonthSelector from '@components/MonthSelector';
 import DropSelector from '@components/shared/DropSelector';
 import UserBadge from '@components/UserBadge';
-import { DEV_ACCOUNT, ROOMS } from '@constants';
-import { useAuth } from '@contexts/AuthContext';
+import { ROOMS } from '@constants';
 import { useHintDialog } from '@contexts/HintDialogContext';
 import useGetUsers from '@hooks/useGetUsers';
 import { userService } from '@services/firestore';
-import { isDev, isEmpty } from '@utils';
+import { isEmpty } from '@utils';
 import { sortUsersByTotalBookings } from '@utils/user';
 import dayjs from 'dayjs';
 import { Calendar, X } from 'lucide-react';
@@ -14,7 +13,6 @@ import { useEffect, useMemo, useState } from 'react';
 
 function BookingManage() {
   const { toggleHintDialog } = useHintDialog();
-  const { userProfile } = useAuth();
   const { allUsers, loadingUsers, error: usersError } = useGetUsers();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,17 +21,7 @@ function BookingManage() {
 
   // 按照預訂數量排序使用者（多到少）
   const sortedUsers = useMemo(() => {
-    const baseUsers = allUsers || [];
-    const devUsers = isDev()
-      ? [DEV_ACCOUNT.profile].filter(
-          devUser => !baseUsers.some(user => user.id === devUser.id)
-        )
-      : [];
-
-    const mergedUsers = [...devUsers, ...baseUsers];
-    if (mergedUsers.length === 0) return [];
-
-    return [...mergedUsers].sort(sortUsersByTotalBookings);
+    return [...(allUsers || [])].sort(sortUsersByTotalBookings);
   }, [allUsers]);
 
   // 當使用者載入完成後，設定預設選中的使用者為預訂數量最多的用戶
@@ -79,11 +67,7 @@ function BookingManage() {
       onCancel: () => {},
       onOk: async () => {
         try {
-          await userService.cancelBooking(
-            selectedUser.id,
-            booking,
-            userProfile
-          );
+          await userService.cancelBooking(selectedUser.id, booking);
 
           toggleHintDialog({
             title: '取消成功',
@@ -236,7 +220,7 @@ function BookingManage() {
               重新載入
             </button>
           </div>
-        ) : isEmpty(bookings.length) ? (
+        ) : isEmpty(bookings) ? (
           <div className="p-6 text-center">
             <Calendar className="w-16 h-16 text-gray-400 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-gray-900 mb-2">

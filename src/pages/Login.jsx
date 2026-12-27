@@ -19,7 +19,7 @@ function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const { goToHome } = useAppNavigate();
   const { toggleHintDialog } = useHintDialog();
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, profileError } = useAuth();
   const { isLineWebView } = useLineWebViewDetector();
 
   // 監聽認證狀態變化，登入成功後自動跳轉
@@ -76,6 +76,11 @@ function Login() {
     <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center px-4">
       <div className="max-w-md w-full space-y-8">
         <div className="bg-white py-8 px-6 shadow-xl rounded-lg">
+          {profileError && (
+            <p role="alert" className="mb-4 text-sm text-red-700">
+              {profileError}
+            </p>
+          )}
           <GoogleLoginButton
             onLogin={handleGoogleLogin}
             isLoading={isLoading}

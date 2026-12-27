@@ -85,6 +85,7 @@ function BookingModal({
                 使用說明
               </label>
               <input
+                maxLength={1000}
                 value={bookingForm.description}
                 onChange={e =>
                   setBookingForm({

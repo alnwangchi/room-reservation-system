@@ -4,6 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test": "node --test tests/reservations.test.js",
+    "test:firestore": "java -version && firebase emulators:exec --only firestore --project demo-room-system \"node --test tests/firestore.emulator.js\"",
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",

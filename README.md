@@ -31,7 +31,7 @@
 
 ### 登入頁面 (/login)
 
-- Google 登入和 Email 登入
+- Google 登入
 - 響應式設計，支援手機和桌面
 
 ## 技術棧
@@ -47,16 +47,49 @@
 ### 安裝依賴
 
 ```bash
-npm install
+npm ci
+npm --prefix functions install
 ```
 
 ### 啟動開發服務器
+
+使用 Node.js 22、Java 21 和 Firebase CLI。開發模式只使用本機模擬器，不再模擬已登入的管理員，也不會寄出通知信。在兩個終端機依序啟動模擬器和 Vite。
+
+```bash
+firebase emulators:start --only auth,firestore,functions --project demo-room-system
+```
 
 ```bash
 npm run dev
 ```
 
-項目將在 `http://localhost:3000` 啟動
+開啟 `http://localhost:5678`，透過 Auth Emulator 建立測試 Google 帳號。正式建置和 preview 使用環境變數指定的專案，請勿用正式帳號試扣點數。
+
+### Firestore 驗收
+
+```bash
+npm test
+npm run test:firestore
+npm run lint
+npm run build
+```
+
+第一項用記憶體資料測試交易邏輯。第二項只連本機 8080 的 Firestore Emulator，執行實際規則與 Admin SDK 交易，必須看到測試通過的 TAP 摘要。另用本機 Auth、Functions、Firestore 三個模擬器走一次 UI 流程，驗證登入、管理員調點、開關時段、多時段下單、取消、退款、收益和取消紀錄。
+
+### 正式切換
+
+不要單獨發布 `firestore.rules`。舊站直接寫入預約與點數，新規則只讓 Cloud Functions 處理這些寫入。
+
+1. 匯出備份資料，保留當前規則、前端及函式版本。清查所有管理員與其 Auth UID、完整信箱和啟用狀態。舊站曾公開讀寫，須核對餘額、舊預約費用及房間時段和會員月紀錄是否相符。信箱前綴衝突須人工核對，不能直接覆蓋帳戶。
+2. 在隔離專案驗收後，安排切換時間，暫停舊站寫入，清查期間新增的變更。限定部署本專案四支函式，保留原本的寄信擴充功能。
+3. 切換 Vercel 前端和正式規則，請使用者重新載入舊頁籤。確認登入、歷史預約讀取及後台查詢正常。舊月紀錄缺少 bookingTime、擁有者或價格不一致時，會拒絕自動退款，需核對原始紀錄。
+4. 若有異常，暫停交易，保留限制寫入的規則，回復相容版本。不要回復允許公開讀寫的測試規則。
+
+```bash
+firebase deploy --project room-reservation-fc535 --only functions:bookRoom,functions:cancelReservation,functions:adjustBalance,functions:roomAvailability
+# 在切換時段與新版前端一起啟用
+firebase deploy --project room-reservation-fc535 --only firestore:rules
+```
 
 ### 構建生產版本
 

@@ -10,8 +10,7 @@ import { useAuth } from '@contexts/AuthContext';
 import { useHintDialog } from '@contexts/HintDialogContext';
 import { useAppNavigate, useBooking, useOpenSettings } from '@hooks';
 import { useRoomBookingBlock } from '@hooks/useRoomBookingBlock';
-import { emailService } from '@services/email';
-import { roomService, userService } from '@services/firestore';
+import { roomService } from '@services/firestore';
 import { isTimeInRange, isWeekend } from '@utils/date';
 import {
   canBookOnWebsite,
@@ -26,7 +25,7 @@ function Booking() {
   const { roomId } = useParams();
   const { goToRoomSelection } = useAppNavigate();
   const { toggleHintDialog } = useHintDialog();
-  const { userProfile, updateUserProfile, isAdmin } = useAuth();
+  const { userProfile, isAdmin } = useAuth();
 
   const [currentDate, setCurrentDate] = useState(dayjs());
   const selectedRoom = roomId || 'general-piano-room';
@@ -143,7 +142,11 @@ function Booking() {
       return;
     }
     // 檢查餘額是否足夠支付新增的時段（admin 無需檢查餘額）
-    if (userProfile && userProfile.balance < 1 && !isAdmin) {
+    if (
+      userProfile &&
+      !isAdmin &&
+      !selectedTimeSlots.some(s => s.time === timeSlot.time)
+    ) {
       const currentRoom = ROOMS.find(room => room.id === selectedRoom);
       if (currentRoom) {
         const slotPrice =
@@ -187,23 +190,6 @@ function Booking() {
       });
       return;
     }
-
-    // 計算總預訂費用
-    const currentRoom = ROOMS.find(room => room.id === selectedRoom);
-    if (!currentRoom) {
-      toggleHintDialog({
-        title: '錯誤',
-        desc: '無法獲取房型資訊',
-        type: 'error',
-      });
-      return;
-    }
-
-    const slotPrice =
-      isHoliday && currentRoom.holidayPrice
-        ? currentRoom.holidayPrice
-        : currentRoom.price;
-    const totalCost = selectedTimeSlots.length * slotPrice; // 每個時段的價格
 
     // 🔒 預訂前的最終衝突檢查
     try {
@@ -255,42 +241,12 @@ function Booking() {
         try {
           setIsProcessing(true);
 
-          // 為每個選中的時段建立 Firestore 預訂記錄
-          const bookingPromises = selectedTimeSlots.map(async timeSlot => {
-            const userInfo = {
-              uid: userProfile.uid,
-              displayName: userProfile.displayName || bookingForm.booker,
-              booker: bookingForm.booker,
-              description: bookingForm.description,
-              email: userProfile.email,
-            };
-
-            return await roomService.bookRoomTimeSlot(
-              selectedRoom,
-              selectedDate,
-              timeSlot.time,
-              userInfo
-            );
-          });
-
-          // 等待所有預訂完成
-          await Promise.all(bookingPromises);
-
-          // 預訂成功後扣除使用者餘額（admin 無需扣除餘額）
-          if (!isAdmin) {
-            const userId = userProfile.id;
-            await userService.updateBalance(userId, -totalCost);
-
-            // 更新本地使用者資料的餘額
-            if (userProfile) {
-              const updatedProfile = {
-                ...userProfile,
-                balance: userProfile.balance - totalCost,
-              };
-              updateUserProfile(updatedProfile);
-            }
-          }
-
+          await roomService.bookRoomTimeSlots(
+            selectedRoom,
+            selectedDate,
+            selectedTimeSlots.map(slot => slot.time),
+            bookingForm.description || ''
+          );
           // 預訂成功後先關閉 modal
           setShowBookingForm(false);
           setSelectedTimeSlots([]);
@@ -306,27 +262,6 @@ function Booking() {
             });
           }, 200);
 
-          // 發送預約通知 email
-          try {
-            const currentRoom = ROOMS.find(room => room.id === selectedRoom);
-            const timeSlots = selectedTimeSlots
-              .map(slot => slot.time)
-              .join(', ');
-
-            const bookingData = {
-              booker: userProfile.displayName,
-              roomName: currentRoom?.name,
-              date: selectedDate.format('YYYY-MM-DD'),
-              timeSlots: timeSlots,
-              cost: totalCost,
-              description: bookingForm.description || '',
-            };
-
-            await emailService.sendBookingConfirmationEmail(bookingData);
-          } catch (emailError) {
-            console.error('發送預約確認 email 時發生錯誤:', emailError);
-          }
-
           // 重新載入該日期的預訂資料
           await loadBookingsForDate(selectedDate, selectedRoom);
         } catch (error) {
@@ -337,7 +272,16 @@ function Booking() {
           let shouldRefresh = false;
           let shouldResetSelection = false;
 
-          if (error.message === '該時段已被預訂') {
+          if (
+            [
+              'functions/failed-precondition',
+              'functions/invalid-argument',
+            ].includes(error.code)
+          ) {
+            errorMessage = error.message;
+            shouldRefresh = true;
+            shouldResetSelection = true;
+          } else if (error.code === 'functions/already-exists') {
             errorMessage = '該時段已被其他使用者預訂，請選擇其他時段';
             shouldRefresh = true;
             shouldResetSelection = true;

@@ -1,0 +1,48 @@
+name: Firebase 整合驗收
+on:
+  push:
+    branches: ['qa/firestore-integration-*']
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: Asia/Taipei
+      CI: 'true'
+      BROWSER: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: 安裝前後端與模擬器依賴
+        run: |
+          npm ci
+          npm install --prefix functions
+          npm install --prefix tests
+          npx -y firebase-tools@latest --version
+      - name: 檢查程式和建置
+        run: |
+          npm run lint
+          npm test
+          npm run build
+      - name: Firestore 權限與並行交易
+        run: |
+          set -o pipefail
+          npx -y firebase-tools@latest emulators:exec --only firestore --project demo-room-system 'node --test --test-reporter=tap tests/firestore.emulator.js' | tee "$RUNNER_TEMP/firestore.log"
+          grep -q '^# pass 1$' "$RUNNER_TEMP/firestore.log"
+      - name: 安裝瀏覽器
+        run: tests/node_modules/.bin/playwright install --with-deps chromium
+      - name: 會員和管理員端到端驗收
+        run: |
+          set -o pipefail
+          npx -y firebase-tools@latest emulators:exec --only auth,firestore,functions --project demo-room-system 'node --test --test-reporter=tap tests/booking.e2e.js' | tee "$RUNNER_TEMP/booking.log"
+          grep -q '^# pass 1$' "$RUNNER_TEMP/booking.log"
