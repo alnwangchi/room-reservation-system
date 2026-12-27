@@ -23,53 +23,27 @@ function MyBookings() {
   const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(dayjs().format('YYYY-MM')); // 新增月份選擇狀態
 
-  // 處理月份變更
-  const handleMonthChange = async monthValue => {
-    setSelectedMonth(monthValue);
-    if (!userProfile?.id) return;
-
-    try {
-      setLoadingBookings(true);
-      setError(null);
-
-      const userBookings = await userService.getUserBookings(
-        userProfile.id,
-        monthValue
-      );
-      setBookings(userBookings);
-    } catch (err) {
-      console.error('Error loading bookings for month:', err);
-      setError('載入該月份預訂資料時發生錯誤');
-    } finally {
-      setLoadingBookings(false);
-    }
-  };
-
   useEffect(() => {
-    const loadBookings = async () => {
-      if (!userProfile) return;
-
-      try {
-        setLoadingBookings(true);
-        setError(null);
-
-        const targetUserId = userProfile.id;
-
-        // 如果沒有有效的用戶ID，則不載入預訂
-        if (!targetUserId) return;
-
-        const userBookings = await userService.getUserBookings(targetUserId);
-        setBookings(userBookings);
-      } catch (err) {
+    if (!userProfile?.id) return;
+    let active = true;
+    setLoadingBookings(true);
+    setError(null);
+    userService
+      .getUserBookings(userProfile.id, selectedMonth)
+      .then(items => {
+        if (active) setBookings(items);
+      })
+      .catch(err => {
         console.error('Error loading bookings:', err);
-        setError('載入預訂資料時發生錯誤');
-      } finally {
-        setLoadingBookings(false);
-      }
+        if (active) setError('載入預訂資料時發生錯誤');
+      })
+      .finally(() => {
+        if (active) setLoadingBookings(false);
+      });
+    return () => {
+      active = false;
     };
-
-    loadBookings();
-  }, [userProfile]);
+  }, [userProfile, selectedMonth]);
 
   // 處理取消預訂
   const handleCancelBooking = bookingId => {
@@ -327,7 +301,7 @@ function MyBookings() {
                       <div className="w-48">
                         <MonthSelector
                           selectedMonth={selectedMonth}
-                          onMonthChange={handleMonthChange}
+                          onMonthChange={setSelectedMonth}
                         />
                       </div>
                     </div>

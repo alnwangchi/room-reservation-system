@@ -18,10 +18,10 @@ const DepositModal = ({
     setLoading(true);
     try {
       await onConfirm(parseFloat(amount));
-      // 不再在這裡關閉 modal，由父元件控制
+      setAmount('');
     } catch (error) {
       console.error('Error depositing:', error);
-      // 錯誤時重置 loading 狀態
+    } finally {
       setLoading(false);
     }
   };

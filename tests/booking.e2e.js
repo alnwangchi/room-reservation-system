@@ -79,7 +79,7 @@ test(
       await button(manager, '儲值').click();
       await manager.getByRole('spinbutton').fill(String(amount));
       await button(manager, amount > 0 ? '確認儲值' : '確認扣款').click();
-      await confirm(manager, '儲值成功');
+      await confirm(manager, amount > 0 ? '儲值成功' : '扣款成功');
       await manager.getByRole('dialog').waitFor({ state: 'hidden' });
     };
     await adjust(400);

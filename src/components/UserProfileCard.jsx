@@ -39,19 +39,19 @@ const UserProfileCard = ({
         setIsDepositModalOpen(false);
         toggleHintDialog({
           type: 'success',
-          title: '儲值成功',
-          message: `已成功為 ${userProfile?.displayName || userProfile?.email?.split('@')[0]} 儲值 ${amount.toLocaleString()} 點`,
+          title: amount > 0 ? '儲值成功' : '扣款成功',
+          desc: `已成功為 ${userProfile?.displayName || userProfile?.email?.split('@')[0]} ${amount > 0 ? '儲值' : '扣款'} ${Math.abs(amount).toLocaleString()} 點`,
         });
       } catch (error) {
         // 儲值失敗時顯示錯誤訊息
         console.error('Deposit error:', error);
         toggleHintDialog({
           type: 'error',
-          title: '儲值失敗',
-          message:
+          title: amount > 0 ? '儲值失敗' : '扣款失敗',
+          desc:
             error.message === '無法識別用戶 ID'
-              ? '用戶資料不完整，無法進行儲值'
-              : '儲值過程中發生錯誤，請稍後再試',
+              ? '用戶資料不完整，無法調整點數'
+              : '點數調整失敗，請確認餘額及操作紀錄',
         });
       }
     }
